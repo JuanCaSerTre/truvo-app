@@ -1,4 +1,4 @@
-import { PaymentFrequency, ScheduledPayment } from '@/types/models';
+import type { PaymentFrequency, ScheduledPayment } from '@/types/models';
 
 export type InterestType = 'none' | 'rate' | 'fixed';
 
@@ -77,7 +77,9 @@ const periodsBetweenDates = (startDate: string, dueDate: string, frequency: Paym
   const due = parseDateOnly(dueDate);
   if (!start || !due || due.getTime() < start.getTime()) return 0;
   if (frequency === 'once') return 1;
-  const dayCount = Math.ceil((due.getTime() - start.getTime()) / MS_PER_DAY);
+  // Count calendar days, so a daylight-saving shift cannot add a payment.
+  const calendarDay = (date: Date) => Date.UTC(date.getFullYear(), date.getMonth(), date.getDate());
+  const dayCount = (calendarDay(due) - calendarDay(start)) / MS_PER_DAY;
   if (frequency === 'weekly') return Math.max(1, Math.ceil(dayCount / 7));
   if (frequency === 'biweekly') return Math.max(1, Math.ceil(dayCount / 14));
   const monthCount = (due.getFullYear() - start.getFullYear()) * 12 + due.getMonth() - start.getMonth();
@@ -160,14 +162,21 @@ export const generatePaymentSchedule = ({
   const count = Math.max(1, Math.ceil(requestedCount));
   const regularAmount = payment > 0 ? roundCurrency(payment) : calculatePaymentAmount({ totalRepaymentAmount: total, numberOfPayments: count });
   const schedule: ScheduledPayment[] = [];
+  const parsedDueDate = parseDateOnly(dueDate);
+  const endDate = parsedDueDate ? toDateOnly(parsedDueDate) : undefined;
 
   for (let index = 1; index <= count; index += 1) {
     const paidBeforeThisPayment = roundCurrency(regularAmount * (index - 1));
     const remaining = roundCurrency(total - paidBeforeThisPayment);
     const amount = index === count ? roundCurrency(Math.max(remaining, 0)) : roundCurrency(Math.min(regularAmount, remaining));
+    const scheduledDate = addPeriods(startDate, paymentFrequency, index) || startDate;
+    // A partial last period can end before the next regular installment date.
+    const installmentDate = endDate && (paymentFrequency === 'once' || scheduledDate > endDate)
+      ? endDate
+      : scheduledDate;
     schedule.push({
       payment_number: index,
-      due_date: paymentFrequency === 'once' ? dueDate || startDate : addPeriods(startDate, paymentFrequency, index) || startDate,
+      due_date: installmentDate,
       amount,
       status: 'scheduled',
     });

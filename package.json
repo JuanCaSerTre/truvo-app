@@ -8,7 +8,8 @@
     "android": "expo start --android",
     "ios": "expo start --ios",
     "lint": "expo lint",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "node --test tests/agreementCalculator.test.cjs"
   },
   "dependencies": {
     "@expo/vector-icons": "^15.0.3",
